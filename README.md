@@ -23,3 +23,12 @@ npm run build    # gera dist/index.html (arquivo único, ~1,8 MB)
 - Stockfish 10 (GPLv3) embutido em `src/vendor/stockfish.js` em vez de baixado do CDN → funciona offline.
 - "Modo de voz" usa a voz do próprio navegador (`speechSynthesis`) em vez do servidor de áudio pago do Whacka.
 - Configurações continuam salvas no `localStorage` do navegador.
+
+## Publicação
+
+Cada `git push` na branch `main` gera o build e publica em
+https://fernandopc-dev.github.io/chesscraft/ (workflow em `.github/workflows/pages.yml`).
+
+## Licença
+
+O Stockfish (`src/vendor/stockfish.js`) é distribuído sob a GNU GPL v3.
