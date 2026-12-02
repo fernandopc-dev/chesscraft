@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Settings as SettingsIcon, RotateCcw, Undo2, ChevronDown, Loader2, FlipVertical2, BarChart3, Lightbulb, Volume2, Swords, ShieldAlert, EyeOff } from 'lucide-react';
+import { Settings as SettingsIcon, RotateCcw, Undo2, ChevronDown, Loader2, FlipVertical2, BarChart3, Lightbulb, Volume2, Swords, ShieldAlert, EyeOff, Trophy } from 'lucide-react';
 import Board from '../components/Board';
 import { useSettings } from '../store';
 import {
@@ -309,7 +309,7 @@ export default function Analyze({ mode }) {
           {/* Rating */}
           <button onClick={() => setRatingOpen((v) => !v)}
             className="flex items-center gap-1 px-2.5 h-9 rounded-xl surface border brd active:scale-95 transition shrink-0 min-w-0">
-            <span className="text-[10px] text-dim font-medium">Análise</span>
+            <span className="text-[10px] text-dim font-medium hidden xs:inline">Análise</span>
             <span className="font-display font-bold text-sm whitespace-nowrap">{levelFor(rating).label}</span>
             <ChevronDown size={13} className="text-dim shrink-0" />
           </button>
@@ -327,6 +327,10 @@ export default function Analyze({ mode }) {
             </span>
           </div>
 
+          <button onClick={() => nav('/rating')} title="Evolução de rating"
+            className="w-9 h-9 rounded-xl surface border brd flex items-center justify-center active:scale-95 transition shrink-0">
+            <Trophy size={17} color="#f5b400" />
+          </button>
           <button onClick={() => nav(training ? '/' : '/treino')}
             title={training ? 'Voltar à análise com sugestões' : 'Treino de ameaças'}
             className="w-9 h-9 rounded-xl border flex items-center justify-center active:scale-95 transition shrink-0"

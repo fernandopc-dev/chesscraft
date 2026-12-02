@@ -111,7 +111,7 @@ export default function Board({
   }
 
   return (
-    <div ref={wrapRef} className="w-full h-full flex items-center justify-center">
+    <div ref={wrapRef} className="w-full h-full min-w-0 min-h-0 overflow-hidden flex items-center justify-center">
       <div
         className="relative rounded-xl overflow-hidden shadow-lg brd border"
         style={{ width: size || '100%', height: size || 'auto' }}

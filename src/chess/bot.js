@@ -18,6 +18,7 @@ export const BOT_RATINGS = [800, 1000, 1200, 1400, 1600, 1800, 2000, 2200, 2400]
 // Parâmetros por rating (interpolados entre os pontos).
 const TABLE = [
   //  rating  depth  multipv  temp  maxDrop  randomMove
+  [600,   5, 5, 20, 60, 0.12],
   [800,   6, 5, 14, 45, 0.07],
   [1200,  8, 5,  8, 28, 0.02],
   [1600, 10, 4,  4.5, 16, 0],
@@ -28,7 +29,7 @@ const TABLE = [
 function lerp(a, b, t) { return a + (b - a) * t; }
 
 export function botParams(rating) {
-  const r = Math.min(2400, Math.max(800, rating));
+  const r = Math.min(2400, Math.max(600, rating));
   let i = 0;
   while (i < TABLE.length - 2 && r > TABLE[i + 1][0]) i++;
   const [r0, d0, m0, t0, x0, z0] = TABLE[i];

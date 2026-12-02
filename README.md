@@ -40,3 +40,7 @@ O Stockfish (`src/vendor/stockfish.js`) é distribuído sob a GNU GPL v3.
 ## Treino de ameaças
 
 Botão com o escudo na tela de análise (`#/treino`). Você escolhe o seu lado (botão de inverter) e move as peças dos dois lados; só nas suas vezes o app mostra as ameaças contra você. Em vez de sugerir o seu lance, mostra em vermelho o que o adversário ameaça (o motor analisa a posição como se você passasse a vez) e em laranja as suas peças atacadas sem defesa. A sugestão só aparece quando você toca em "Ver sugestão", e vale só para aquela jogada. A tela de análise normal não muda.
+
+## Evolução de rating
+
+Botão do troféu na tela de análise (`#/rating`). Modo separado com um rating próprio do app: você escolhe o nível inicial, joga partidas valendo pontos contra o computador com o seu rating (600–2400) e o resultado ajusta os pontos pelo sistema Elo (K=40 nas 10 primeiras partidas, depois 20). Sem voltar lance nem sugestões; a partida em andamento fica salva para continuar. Rating, histórico e gráfico ficam no `localStorage` (`chesscraft-career`). Não equivale a rating do Chess.com, Lichess ou FIDE.
