@@ -68,7 +68,9 @@ export default function Analyze({ mode }) {
   const reqId = useRef(0);
   const pos = history[history.length - 1];
   const status = useMemo(() => gameStatus(pos), [pos]);
-  const playAs = settings.playAs || 'both';
+  // No treino você tem um lado fixo: as ameaças são sempre contra as SUAS peças.
+  const myColor = settings.trainColor === 'b' ? 'b' : 'w';
+  const playAs = training ? myColor : (settings.playAs || 'both');
   const orientation = playAs === 'both' ? (settings.invert ? 'b' : 'w') : playAs;
   const suggestOn = !!settings.suggestOn;
   const sideMatches = playAs === 'both' || pos.turn === playAs;
@@ -369,9 +371,11 @@ export default function Analyze({ mode }) {
             </span>
           </button>
           )}
-          <button onClick={() => update({ invert: !settings.invert })}
-            disabled={playAs !== 'both'}
-            title="Inverter visão"
+          <button onClick={() => (training
+              ? update({ trainColor: myColor === 'w' ? 'b' : 'w' })
+              : update({ invert: !settings.invert }))}
+            disabled={!training && playAs !== 'both'}
+            title={training ? 'Trocar o lado que você joga' : 'Inverter visão'}
             className="w-9 h-9 rounded-xl surface border brd flex items-center justify-center active:scale-95 transition disabled:opacity-35 shrink-0">
             <FlipVertical2 size={16} />
           </button>
@@ -449,7 +453,7 @@ export default function Analyze({ mode }) {
             Stockfish · {engineFailed ? 'indisponível' : (analyzing ? 'analisando' : 'pronto')}
           </span>
         </div>
-        {playAs !== 'both' && (
+        {!training && playAs !== 'both' && (
           <div className="flex items-center gap-1.5 px-3 h-6 rounded-full surface-2">
             <span className="text-[10px] font-medium text-dim tracking-wide">
               Sugestões só para {playAs === 'w' ? 'Brancas' : 'Pretas'}
@@ -459,7 +463,9 @@ export default function Analyze({ mode }) {
         {training && (
           <div className="flex items-center gap-1.5 px-3 h-6 rounded-full" style={{ background: 'rgba(239,68,68,.15)' }}>
             <ShieldAlert size={11} color="#ef4444" />
-            <span className="text-[10px] font-semibold tracking-wide" style={{ color: '#ef4444' }}>Treino de ameaças</span>
+            <span className="text-[10px] font-semibold tracking-wide" style={{ color: '#ef4444' }}>
+              Treino · você joga de {myColor === 'w' ? 'Brancas' : 'Pretas'}
+            </span>
           </div>
         )}
         {!training && !suggestOn && (
@@ -492,7 +498,8 @@ export default function Analyze({ mode }) {
         ) : training ? (
           !sideMatches ? (
             <div className="surface rounded-2xl p-3.5 border brd text-sm text-dim text-center">
-              Treino ativo apenas para {playAs === 'w' ? 'Brancas' : 'Pretas'} — jogue este lance e aguarde a vez.
+              Vez do adversário: faça o lance das {myColor === 'w' ? 'Pretas' : 'Brancas'} no tabuleiro.
+              Depois eu mostro o que esse lance ameaça contra você.
             </div>
           ) : (
             <div className="space-y-1.5">

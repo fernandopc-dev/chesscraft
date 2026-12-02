@@ -39,4 +39,4 @@ O Stockfish (`src/vendor/stockfish.js`) é distribuído sob a GNU GPL v3.
 
 ## Treino de ameaças
 
-Botão com o escudo na tela de análise (`#/treino`). Em vez de sugerir o seu lance, mostra em vermelho o que o adversário ameaça (o motor analisa a posição como se você passasse a vez) e em laranja as suas peças atacadas sem defesa. A sugestão só aparece quando você toca em "Ver sugestão", e vale só para aquela jogada. A tela de análise normal não muda.
+Botão com o escudo na tela de análise (`#/treino`). Você escolhe o seu lado (botão de inverter) e move as peças dos dois lados; só nas suas vezes o app mostra as ameaças contra você. Em vez de sugerir o seu lance, mostra em vermelho o que o adversário ameaça (o motor analisa a posição como se você passasse a vez) e em laranja as suas peças atacadas sem defesa. A sugestão só aparece quando você toca em "Ver sugestão", e vale só para aquela jogada. A tela de análise normal não muda.
