@@ -219,7 +219,7 @@ export default function Settings() {
             ))}
           </div>
           <p className="text-[11px] text-dim mt-2.5 leading-relaxed">
-            Brilhante: o melhor lance envolve sacrificar material. Melhor: até 2% abaixo do lance do motor. Boa: 2–5%.
+            Brilhante: o melhor lance envolve sacrificar material. Melhor: o lance do motor (ou praticamente igual a ele). Boa: até 5% de chance de vitória abaixo dele.
             Imprecisa: perde 5–10%. Erro: 10–20%. Erro grave: mais de 20%.
           </p>
         </div>

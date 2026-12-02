@@ -19,13 +19,15 @@ export const QUALITY = {
 export const QUALITY_ORDER = ['brilliant', 'best', 'good', 'inaccuracy', 'mistake', 'blunder'];
 
 // Limites de queda de win% (pontos percentuais).
-const BEST_MAX = 2;   // alternativas a até 2% do melhor são praticamente iguais
+// "Melhor" (verde) é o lance do motor. Uma alternativa só ganha verde se for
+// praticamente idêntica a ele (diferença menor que isto); senão é no máximo "Boa".
+const EQUAL_MAX = 0.5;
 const GOOD_MAX = 5;
 const INACCURACY_MAX = 10;
 const MISTAKE_MAX = 20;
 
-export function classifyDrop(drop) {
-  if (drop <= BEST_MAX) return 'best';
+export function classifyDrop(drop, isTop = false) {
+  if (isTop || drop <= EQUAL_MAX) return 'best';
   if (drop <= GOOD_MAX) return 'good';
   if (drop <= INACCURACY_MAX) return 'inaccuracy';
   if (drop <= MISTAKE_MAX) return 'mistake';
@@ -66,10 +68,11 @@ export function isSacrifice(pos, pv) {
   return true;
 }
 
+// isTop = é o lance que o motor indicou como melhor.
 // Brilhante = é o melhor lance (ou empatado com ele), é um sacrifício, e a
 // posição não estava já completamente ganha nem fica perdida depois dele.
-export function classifyMove({ drop, winBefore, winAfter, pos, pv }) {
-  const base = classifyDrop(drop);
+export function classifyMove({ drop, winBefore, winAfter, pos, pv, isTop = false }) {
+  const base = classifyDrop(drop, isTop);
   if (base === 'best' && winBefore < 95 && winAfter >= 40 && isSacrifice(pos, pv)) return 'brilliant';
   return base;
 }

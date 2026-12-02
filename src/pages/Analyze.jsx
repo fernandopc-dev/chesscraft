@@ -115,6 +115,7 @@ export default function Analyze() {
           winAfter: winPct,
           pos,
           pv: line.pv,
+          isTop: i === 0,
         }),
         rank: i,
       };

@@ -100,6 +100,7 @@ export function computePlies(moves, evals, history = []) {
       winAfter,
       pos: history[i],
       pv: playedBest ? before.pv : null,
+      isTop: playedBest,
     });
     plies.push({ mover: moves[i].mover, cpLoss, accuracy, category });
   }
