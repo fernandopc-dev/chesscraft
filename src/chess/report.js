@@ -2,6 +2,8 @@
 // precisão (modelo win%, estilo Lichess/Chess.com) e rating estimado por cor.
 // Tudo derivado das análises que o app já faz em cada posição.
 
+import { QUALITY_ORDER, classifyMove } from './quality';
+
 const MATE_CP = 10000;
 
 // Converte uma entrada de avaliação (na perspectiva de quem está na vez)
@@ -28,16 +30,6 @@ export function moveAccuracy(winBefore, winAfter) {
   return Math.max(0, Math.min(100, acc));
 }
 
-// Classifica um lance.
-export function classifyPly({ playedUci, bestUci, secondUci, cpLoss }) {
-  if (bestUci && playedUci === bestUci) return 'best';
-  if (secondUci && playedUci === secondUci) return 'second';
-  if (cpLoss <= 50) return 'good';
-  if (cpLoss <= 120) return 'inaccuracy';
-  if (cpLoss <= 250) return 'mistake';
-  return 'blunder';
-}
-
 // Rating estimado a partir da precisão média (heurística aproximada).
 export function estimateRating(accuracy) {
   if (accuracy == null) return null;
@@ -45,14 +37,14 @@ export function estimateRating(accuracy) {
   return Math.max(400, Math.min(2850, r));
 }
 
-export const CATEGORIES = ['best', 'second', 'good', 'inaccuracy', 'mistake', 'blunder'];
+export const CATEGORIES = QUALITY_ORDER;
 
 function blankSide() {
   return {
     count: 0,
     accSum: 0,
     cpLossSum: 0,
-    cats: { best: 0, second: 0, good: 0, inaccuracy: 0, mistake: 0, blunder: 0 },
+    cats: Object.fromEntries(QUALITY_ORDER.map((k) => [k, 0])),
     accuracy: null,
     avgCpLoss: null,
     estRating: null,
@@ -84,8 +76,9 @@ export function buildReport(plies) {
 // Constrói a lista de lances pontuados a partir do histórico de jogadas e
 // das avaliações capturadas em cada posição.
 // moves: [{ uci, san, mover }]  (lance i: de history[i] para history[i+1])
-// evals: paralelo a history; cada item { cp, mate, bestUci, secondUci } ou null.
-export function computePlies(moves, evals) {
+// evals: paralelo a history; cada item { cp, mate, bestUci, pv } ou null.
+// history: posições (para detectar sacrifícios brilhantes).
+export function computePlies(moves, evals, history = []) {
   const plies = [];
   for (let i = 0; i < moves.length; i++) {
     const before = evals[i];
@@ -94,13 +87,19 @@ export function computePlies(moves, evals) {
     const bestCp = entryCp(before, true);          // melhor possível, persp. de quem jogou
     const afterCp = entryCp(after, false);          // posição após o lance, persp. de quem jogou
     if (bestCp == null || afterCp == null) continue;
-    const cpLoss = Math.min(1000, Math.max(0, bestCp - afterCp));
-    const accuracy = moveAccuracy(winPercent(bestCp), winPercent(afterCp));
-    const category = classifyPly({
-      playedUci: moves[i].uci,
-      bestUci: before.bestUci,
-      secondUci: before.secondUci,
-      cpLoss,
+    const playedBest = moves[i].uci === before.bestUci;
+    // Se jogou exatamente o lance do motor, a queda é zero por definição
+    // (diferenças vêm só da profundidade limitada da análise).
+    const cpLoss = playedBest ? 0 : Math.min(1000, Math.max(0, bestCp - afterCp));
+    const winBefore = winPercent(bestCp);
+    const winAfter = playedBest ? winBefore : winPercent(afterCp);
+    const accuracy = moveAccuracy(winBefore, winAfter);
+    const category = classifyMove({
+      drop: Math.max(0, winBefore - winAfter),
+      winBefore,
+      winAfter,
+      pos: history[i],
+      pv: playedBest ? before.pv : null,
     });
     plies.push({ mover: moves[i].mover, cpLoss, accuracy, category });
   }

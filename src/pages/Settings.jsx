@@ -1,7 +1,10 @@
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Sun, Moon } from 'lucide-react';
+import { ArrowLeft, Sun, Moon, Download, Share, CheckCircle2 } from 'lucide-react';
+import { installState, onInstallChange, promptInstall } from '../install';
 import { useSettings } from '../store';
 import { PROFILES } from '../chess/profiles';
+import { QUALITY, QUALITY_ORDER } from '../chess/quality';
 
 function Toggle({ value, onChange }) {
   return (
@@ -26,6 +29,50 @@ function Row({ title, desc, children }) {
   );
 }
 
+function InstallCard() {
+  const [st, setSt] = useState(installState);
+  useEffect(() => onInstallChange(() => setSt(installState())), []);
+
+  if (st.installed) {
+    return (
+      <div className="mb-4 surface rounded-2xl p-4 border brd flex items-center gap-3 text-sm">
+        <CheckCircle2 size={18} style={{ color: '#4ade80' }} /> App instalado neste aparelho.
+      </div>
+    );
+  }
+  return (
+    <div className="mb-4 surface rounded-2xl p-4 border brd">
+      <div className="flex items-center justify-between gap-3">
+        <div>
+          <div className="text-[15px] font-medium">Instalar como app</div>
+          <div className="text-xs text-dim mt-0.5">Ícone na tela inicial, abre em tela cheia e funciona sem internet</div>
+        </div>
+        {st.canPrompt && (
+          <button onClick={promptInstall}
+            className="h-9 px-3 rounded-xl text-xs font-semibold text-white flex items-center gap-1.5 active:scale-95 transition shrink-0"
+            style={{ background: 'rgb(var(--color-primary))' }}>
+            <Download size={14} /> Instalar
+          </button>
+        )}
+      </div>
+      {!st.canPrompt && (
+        <div className="mt-3 text-xs text-dim leading-relaxed surface-2 rounded-xl p-3">
+          {st.local ? (
+            <>Você abriu o arquivo direto do computador. Para instalar, abra o site
+              <b style={{ color: 'rgb(var(--text))' }}> fernandopc-dev.github.io/chesscraft</b> no navegador.</>
+          ) : st.ios ? (
+            <>No Safari, toque em <Share size={12} className="inline -mt-0.5" /> <b style={{ color: 'rgb(var(--text))' }}>Compartilhar</b> e
+              depois em <b style={{ color: 'rgb(var(--text))' }}>Adicionar à Tela de Início</b>.</>
+          ) : (
+            <>No menu do navegador (⋮), toque em <b style={{ color: 'rgb(var(--text))' }}>Instalar app</b> ou
+              <b style={{ color: 'rgb(var(--text))' }}> Adicionar à tela inicial</b>. No computador, use o ícone de instalar na barra de endereço.</>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function Settings() {
   const nav = useNavigate();
   const { settings, update } = useSettings();
@@ -39,6 +86,8 @@ export default function Settings() {
           </button>
           <h1 className="font-display text-xl font-extrabold">Configurações</h1>
         </div>
+
+        <InstallCard />
 
         <div className="surface rounded-2xl px-4 border brd divide-y" style={{ borderColor: 'rgb(var(--border))' }}>
           <Row title="Tema" desc="Modo claro ou escuro">
@@ -160,10 +209,19 @@ export default function Settings() {
         </div>
 
         <div className="mt-5 surface rounded-2xl p-4 border brd">
-          <div className="flex items-center gap-3 text-xs">
-            <span className="flex items-center gap-1.5"><i className="w-3 h-3 rounded-full inline-block" style={{ background: 'rgb(var(--best))' }} /> Melhor resposta</span>
-            <span className="flex items-center gap-1.5"><i className="w-3 h-3 rounded-full inline-block" style={{ background: 'rgb(var(--second))' }} /> 2ª melhor</span>
+          <div className="text-sm font-medium mb-2">Cores das sugestões</div>
+          <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-xs">
+            {QUALITY_ORDER.map((k) => (
+              <span key={k} className="flex items-center gap-1.5">
+                <i className="w-3 h-3 rounded-full inline-block shrink-0" style={{ background: QUALITY[k].color }} />
+                {QUALITY[k].label}
+              </span>
+            ))}
           </div>
+          <p className="text-[11px] text-dim mt-2.5 leading-relaxed">
+            Brilhante: o melhor lance envolve sacrificar material. Melhor: até 2% abaixo do lance do motor. Boa: 2–5%.
+            Imprecisa: perde 5–10%. Erro: 10–20%. Erro grave: mais de 20%.
+          </p>
         </div>
       </div>
     </div>

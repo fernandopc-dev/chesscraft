@@ -9,6 +9,8 @@ import {
 import { getEngine, depthForElo } from '../chess/stockfish';
 import { depthForProfile, timeoutForProfile } from '../chess/profiles';
 import { computePlies, buildReport, winPercent } from '../chess/report';
+import { QUALITY, QUALITY_ORDER, classifyMove } from '../chess/quality';
+
 // Transforma a notação (ex.: "Nxe5+") em algo que a voz lê bem em português.
 function sanToSpeech(san) {
   if (san.startsWith('O-O-O')) return 'roque grande';
@@ -65,7 +67,9 @@ export default function Analyze() {
     setAnalysis(null);
     setAnalyzing(true);
     const idx = history.length - 1;
-    engine.analyze(fen, { elo: rating, depth, multipv: 3, timeout: timeoutForProfile(profile) })
+    // Sempre força máxima: no Stockfish 10 o "Skill Level" distorce as próprias
+    // avaliações. O rating escolhido só controla a profundidade (depth).
+    engine.analyze(fen, { full: true, depth, multipv: 3, timeout: timeoutForProfile(profile) })
       .then((res) => {
         if (id !== reqId.current) return;
         setAnalysis({ fen, ...res, turn: pos.turn });
@@ -74,7 +78,7 @@ export default function Analyze() {
         setEvals((ev) => {
           const copy = ev.slice();
           copy[idx] = l0
-            ? { cp: l0.cp, mate: l0.mate, bestUci: l0.uci, secondUci: res.lines[1]?.uci || null }
+            ? { cp: l0.cp, mate: l0.mate, bestUci: l0.uci, pv: l0.pv }
             : null;
           return copy;
         });
@@ -91,23 +95,31 @@ export default function Analyze() {
     const lines = analysis.lines || [];
     const top = lines[0];
     const topCp = top ? signedCp(top, pos.turn) : 0;
+    const topWin = winPercent(topCp);
     return lines.slice(0, 3).map((line, i) => {
       const mv = uciToMove(pos, line.uci);
       if (!mv) return null;
       const cp = signedCp(line, pos.turn);
+      const winPct = winPercent(cp);
       return {
         line,
         move: mv,
         san: toSAN(pos, mv),
         piece: PIECE_NAMES[pos.board[mv.from].toUpperCase()],
         delta: i === 0 ? 0 : cp - topCp,
-        winPct: winPercent(cp),
+        winPct,
+        quality: classifyMove({
+          drop: i === 0 ? 0 : Math.max(0, topWin - winPct),
+          winBefore: topWin,
+          winAfter: winPct,
+          pos,
+          pv: line.pv,
+        }),
         rank: i,
       };
     }).filter(Boolean);
   }, [analysis, pos, status.over, showSuggestions]);
 
-  const RANK_COLORS = ['#14b8a6', '#f5b400', '#3ddc6f']; // 1º teal, 2º dourado, 3º verde
   const suggestionCount = settings.suggestionCount ?? 3;
   const detailLevel = settings.detailLevel || 'full';
 
@@ -134,12 +146,13 @@ export default function Analyze() {
       hl[reply.move.to] = { color: '#ef4444', opacity: 0.22 };
     }
     if (!status.over) {
-      // desenha do 3º para o 1º, assim o melhor lance fica visualmente por cima
-      suggestions.slice(0, suggestionCount).forEach((s, i) => {
+      // desenha do 3º para o 1º, assim o melhor lance fica por cima nas casas em comum
+      suggestions.slice(0, suggestionCount).reverse().forEach((s) => {
         if (!s.move) return;
-        const color = RANK_COLORS[i];
-        hl[s.move.from] = { color, opacity: i === 0 ? 0.55 : 0.4 };
-        if (detailLevel === 'full') hl[s.move.to] = { color, opacity: i === 0 ? 0.55 : 0.4 };
+        const color = QUALITY[s.quality].color;
+        const opacity = s.rank === 0 ? 0.6 : 0.42;
+        hl[s.move.from] = { color, opacity };
+        if (detailLevel === 'full') hl[s.move.to] = { color, opacity };
       });
     }
     return hl;
@@ -344,7 +357,7 @@ export default function Analyze() {
       </div>
 
       {/* Bottom: best moves */}
-      <footer className="shrink-0 px-3 pt-2 pb-[calc(env(safe-area-inset-bottom,0px)+2.75rem)] overflow-y-auto max-h-[46vh]">
+      <footer className="shrink-0 px-3 pt-1 pb-[calc(env(safe-area-inset-bottom,0px)+0.75rem)] overflow-y-auto max-h-[40vh]">
         {status.over ? (
           <div className="space-y-2">
             <div className="surface rounded-2xl p-3.5 border brd text-sm font-medium text-center"
@@ -372,14 +385,22 @@ export default function Analyze() {
           </div>
         ) : (
           <div className="space-y-1.5">
-            {Array.from({ length: suggestionCount }, (_, i) => i).map((i) => (
-              <MoveRow key={i} rank={i} sug={suggestions[i]} analyzing={analyzing}
-                voiceOn={!!settings.voiceOn}
-                speaking={speakingRank === i}
-                onSpeak={() => suggestions[i] && speakSuggestion(suggestions[i], i)} />
-            ))}
+            {!suggestions.length ? (
+              <div className="surface rounded-xl px-3 h-12 border brd flex items-center gap-2 text-xs text-dim">
+                {analyzing ? <><Loader2 size={13} className="spin" /> Calculando…</> : '—'}
+              </div>
+            ) : (
+              <div className="grid gap-1.5" style={{ gridTemplateColumns: `repeat(${suggestionCount}, minmax(0, 1fr))` }}>
+                {suggestions.slice(0, suggestionCount).map((s, i) => (
+                  <MoveChip key={i} sug={s}
+                    voiceOn={!!settings.voiceOn}
+                    speaking={speakingRank === i}
+                    onSpeak={() => speakSuggestion(s, i)} />
+                ))}
+              </div>
+            )}
             {reply && (
-              <div className="surface rounded-2xl px-3.5 py-2.5 border brd flex items-center gap-2 text-xs text-dim">
+              <div className="surface rounded-xl px-3 py-1.5 border brd flex items-center gap-2 text-[11px] text-dim">
                 <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: '#ef4444', opacity: 0.55 }} />
                 Resposta provável do adversário: <span className="font-semibold" style={{ color: 'rgb(var(--text))' }}>{reply.san}</span>
               </div>
@@ -389,24 +410,21 @@ export default function Analyze() {
       </footer>
 
       {reportOpen && (
-        <ReportModal moves={moves} evals={evals} onClose={() => setReportOpen(false)} />
+        <ReportModal moves={moves} evals={evals} history={history} onClose={() => setReportOpen(false)} />
       )}
     </div>
   );
 }
 
-const CAT_META = {
-  best: { label: 'Melhores', color: 'rgb(var(--best))' },
-  second: { label: '2ª melhores', color: 'rgb(var(--second))' },
-  good: { label: 'Boas', color: '#0ea5e9' },
-  inaccuracy: { label: 'Imprecisões', color: '#f59e0b' },
-  mistake: { label: 'Erros', color: '#f97316' },
-  blunder: { label: 'Erros graves', color: '#ef4444' },
+const CAT_LABELS = {
+  brilliant: 'Brilhantes', best: 'Melhores', good: 'Boas',
+  inaccuracy: 'Imprecisões', mistake: 'Erros', blunder: 'Erros graves',
 };
-const CAT_ORDER = ['best', 'second', 'good', 'inaccuracy', 'mistake', 'blunder'];
+const CAT_META = Object.fromEntries(QUALITY_ORDER.map((k) => [k, { label: CAT_LABELS[k], color: QUALITY[k].color }]));
+const CAT_ORDER = QUALITY_ORDER;
 
-function ReportModal({ moves, evals, onClose }) {
-  const report = useMemo(() => buildReport(computePlies(moves, evals)), [moves, evals]);
+function ReportModal({ moves, evals, history, onClose }) {
+  const report = useMemo(() => buildReport(computePlies(moves, evals, history)), [moves, evals, history]);
   const scored = report.w.count + report.b.count;
 
   return (
@@ -494,11 +512,6 @@ function SideCard({ title, dot, side }) {
   );
 }
 
-const RANK_META = [
-  { label: '1º — melhor', color: '#14b8a6' },
-  { label: '2º melhor', color: '#f5b400' },
-  { label: '3º melhor', color: '#3ddc6f' },
-];
 const PIECE_NAMES = { P: 'Peão', N: 'Cavalo', B: 'Bispo', R: 'Torre', Q: 'Dama', K: 'Rei' };
 
 function signedCp(line, turn) {
@@ -506,48 +519,25 @@ function signedCp(line, turn) {
   return line.cp || 0;
 }
 
-function fmtDelta(sug) {
-  if (sug.rank === 0) return sug.line.mate != null ? `M${Math.abs(sug.line.mate)}` : '0.00';
-  if (sug.line.mate != null) return `M${Math.abs(sug.line.mate)}`;
-  const v = sug.delta / 100;
-  return (v > 0 ? '+' : '') + v.toFixed(2);
-}
-
-function MoveRow({ rank, sug, analyzing, voiceOn, speaking, onSpeak }) {
-  const meta = RANK_META[rank];
-  if (!sug) {
-    return rank === 0 ? (
-      <div className="surface rounded-2xl p-3.5 border brd flex items-center gap-2 text-sm text-dim">
-        {analyzing ? <><Loader2 size={14} className="spin" /> Calculando…</> : '—'}
-      </div>
-    ) : null;
-  }
-  const bad = rank > 0 && sug.delta < 0;
+function MoveChip({ sug, voiceOn, speaking, onSpeak }) {
+  const q = QUALITY[sug.quality];
+  const Tag = voiceOn ? 'button' : 'div';
   return (
-    <div className="surface rounded-2xl px-3.5 py-2.5 border brd flex items-center gap-3"
-      style={{ borderColor: meta.color }}>
-      <span className="w-6 h-6 shrink-0 rounded-full flex items-center justify-center text-[11px] font-bold text-white"
-        style={{ background: meta.color }}>{rank + 1}</span>
-      <div className="min-w-0 flex-1">
-        <div className="text-[10px] uppercase tracking-wide text-dim">{sug.piece}</div>
-        <div className="font-display font-extrabold text-base truncate">{sug.san}</div>
+    <Tag onClick={voiceOn ? onSpeak : undefined} disabled={voiceOn ? speaking : undefined}
+      className="surface rounded-xl px-2 py-1.5 border-2 min-w-0 text-left active:scale-95 transition"
+      style={{ borderColor: q.color }}>
+      <div className="flex items-center gap-1 min-w-0">
+        <span className="w-2 h-2 rounded-full shrink-0" style={{ background: q.color }} />
+        <span className="text-[10px] font-semibold uppercase tracking-wide truncate" style={{ color: q.color }}>{q.label}</span>
+        {voiceOn && (speaking
+          ? <Loader2 size={11} className="spin ml-auto shrink-0 text-dim" />
+          : <Volume2 size={11} className="ml-auto shrink-0 text-dim" />)}
       </div>
-      {voiceOn && (
-        <button onClick={onSpeak} disabled={speaking}
-          className="w-8 h-8 shrink-0 rounded-full surface-2 flex items-center justify-center active:scale-95 transition disabled:opacity-60">
-          {speaking ? <Loader2 size={14} className="spin" /> : <Volume2 size={14} />}
-        </button>
-      )}
-      <div className="text-right shrink-0">
-        <div className="text-[10px] text-dim uppercase tracking-wide">Posição</div>
-        <div className="font-semibold text-sm tabular-nums" style={{ color: meta.color }}>
-          {sug.winPct.toFixed(0)}%
-        </div>
-        <div className="text-[10px] tabular-nums" style={{ color: bad ? '#ef4444' : 'rgb(var(--text-dim))' }}>
-          {fmtDelta(sug)}
-        </div>
+      <div className="flex items-baseline justify-between gap-1 mt-0.5">
+        <span className="font-display font-extrabold text-[15px] truncate">{sug.san}</span>
+        <span className="text-[11px] font-semibold tabular-nums shrink-0 text-dim">{sug.winPct.toFixed(0)}%</span>
       </div>
-    </div>
+    </Tag>
   );
 }
 
