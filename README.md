@@ -24,6 +24,10 @@ npm run build    # gera dist/index.html (arquivo único, ~1,8 MB)
 - "Modo de voz" usa a voz do próprio navegador (`speechSynthesis`) em vez do servidor de áudio pago do Whacka.
 - Configurações continuam salvas no `localStorage` do navegador.
 
+## Jogar contra o computador
+
+Botão com as espadas na tela de análise. O Stockfish sempre calcula na força máxima e `src/chess/bot.js` escolhe o lance como uma pessoa do rating escolhido (800–2400): sorteia entre os candidatos com peso que cai conforme o lance piora, ratings baixos às vezes jogam um lance qualquer, fica mais preciso e prefere xeques/capturas quando está perdendo, e demora tempos diferentes para responder.
+
 ## Publicação
 
 Cada `git push` na branch `main` gera o build e publica em

@@ -2,7 +2,7 @@
 // precisão (modelo win%, estilo Lichess/Chess.com) e rating estimado por cor.
 // Tudo derivado das análises que o app já faz em cada posição.
 
-import { QUALITY_ORDER, classifyMove } from './quality';
+import { QUALITY_ORDER, classifyMove } from './quality.js';
 
 const MATE_CP = 10000;
 

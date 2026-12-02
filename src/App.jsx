@@ -2,6 +2,7 @@ import { HashRouter, Routes, Route } from 'react-router-dom';
 import { SettingsProvider } from './store';
 import Analyze from './pages/Analyze';
 import Settings from './pages/Settings';
+import Play from './pages/Play';
 
 export default function App() {
   return (
@@ -10,6 +11,7 @@ export default function App() {
         <Routes>
           <Route path="/" element={<Analyze />} />
           <Route path="/settings" element={<Settings />} />
+          <Route path="/play" element={<Play />} />
         </Routes>
       </HashRouter>
     </SettingsProvider>
