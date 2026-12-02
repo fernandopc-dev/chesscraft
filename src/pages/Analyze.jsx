@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Settings as SettingsIcon, RotateCcw, Undo2, ChevronDown, Loader2, FlipVertical2, BarChart3, Lightbulb, Volume2, Swords } from 'lucide-react';
+import { Settings as SettingsIcon, RotateCcw, Undo2, ChevronDown, Loader2, FlipVertical2, BarChart3, Lightbulb, Volume2, Swords, ShieldAlert, EyeOff } from 'lucide-react';
 import Board from '../components/Board';
 import { useSettings } from '../store';
 import {
-  parseFEN, toFEN, makeMove, toSAN, toUci, uciToMove, gameStatus, START_FEN,
+  parseFEN, toFEN, makeMove, toSAN, toUci, uciToMove, gameStatus, inCheck, START_FEN,
 } from '../chess/engine';
+import { nullMovePos, piecesInDanger, describeThreat, PIECE_PT } from '../chess/threats';
 import { getEngine, depthForElo } from '../chess/stockfish';
 import { depthForProfile, timeoutForProfile } from '../chess/profiles';
 import { winPercent } from '../chess/report';
@@ -27,9 +28,26 @@ function sanToSpeech(san) {
     .trim();
 }
 
-const RATINGS = [800, 1000, 1200, 1400, 1600, 1800, 2000, 2200, 2400];
+// Nível de análise: quanto o motor calcula antes de sugerir. Internamente
+// continua salvo como "rating" (mesmos valores de antes, mesma profundidade).
+const LEVELS = [
+  { rating: 800, label: 'Rápida' },
+  { rating: 1000, label: 'Leve' },
+  { rating: 1200, label: 'Normal' },
+  { rating: 1600, label: 'Boa' },
+  { rating: 2000, label: 'Forte' },
+  { rating: 2400, label: 'Máxima' },
+];
+function levelFor(rating) {
+  const d = depthForElo(rating);
+  return LEVELS.find((l) => depthForElo(l.rating) === d) || LEVELS[2];
+}
 
-export default function Analyze() {
+// mode: undefined = análise normal (sugestões) | 'threats' = treino de ameaças,
+// em que o app mostra o que o adversário ameaça e a sugestão só aparece quando
+// você pede, naquela jogada.
+export default function Analyze({ mode }) {
+  const training = mode === 'threats';
   const nav = useNavigate();
   const { settings, update } = useSettings();
   const engine = useMemo(() => getEngine(), []);
@@ -54,7 +72,9 @@ export default function Analyze() {
   const orientation = playAs === 'both' ? (settings.invert ? 'b' : 'w') : playAs;
   const suggestOn = !!settings.suggestOn;
   const sideMatches = playAs === 'both' || pos.turn === playAs;
-  const showSuggestions = suggestOn && sideMatches;
+  const [revealedAt, setRevealedAt] = useState(-1); // treino: posição em que você pediu a sugestão
+  const revealed = training && revealedAt === history.length - 1;
+  const showSuggestions = training ? (sideMatches && revealed) : (suggestOn && sideMatches);
 
   useEffect(() => {
     engine.onReady(() => { if (engine.failed) setEngineFailed(true); });
@@ -90,6 +110,31 @@ export default function Analyze() {
         setAnalyzing(false);
       });
   }, [pos, status.over, rating, depth, profile, engine]);
+
+  // Treino: analisa a posição como se você passasse a vez -> ameaça do adversário.
+  const [threatRes, setThreatRes] = useState(null);
+  const inCheckNow = useMemo(() => inCheck(pos, pos.turn), [pos]);
+  useEffect(() => {
+    setThreatRes(null);
+    if (!training || status.over || !sideMatches || inCheckNow) return;
+    const fen = toFEN(pos);
+    let alive = true;
+    engine.analyze(toFEN(nullMovePos(pos)), { full: true, depth: Math.min(depth, 12), multipv: 1, timeout: 8000 })
+      .then((res) => { if (alive) setThreatRes({ fen, line: res.lines?.[0] || null }); })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [training, pos, status.over, sideMatches, inCheckNow, depth, engine]);
+
+  const danger = useMemo(
+    () => (training && sideMatches && !status.over ? piecesInDanger(pos) : []),
+    [training, sideMatches, status.over, pos],
+  );
+  const threat = useMemo(() => {
+    if (!threatRes || !analysis || threatRes.fen !== analysis.fen) return null;
+    return describeThreat(pos, threatRes.line, analysis.lines?.[0]);
+  }, [threatRes, analysis, pos]);
+  const threatPending = training && sideMatches && !status.over && !inCheckNow
+    && (!threatRes || !analysis || threatRes.fen !== analysis.fen);
 
   const suggestions = useMemo(() => {
     if (!analysis || status.over || !showSuggestions) return [];
@@ -147,6 +192,13 @@ export default function Analyze() {
       hl[reply.move.from] = { color: '#ef4444', opacity: 0.22 };
       hl[reply.move.to] = { color: '#ef4444', opacity: 0.22 };
     }
+    if (training && !status.over) {
+      danger.forEach((d) => { hl[d.idx] = { color: '#f97316', opacity: 0.5 }; });
+      if (threat) {
+        hl[threat.move.from] = { color: '#ef4444', opacity: 0.35 };
+        hl[threat.move.to] = { color: '#ef4444', opacity: 0.45 };
+      }
+    }
     if (!status.over) {
       // desenha do 3º para o 1º, assim o melhor lance fica por cima nas casas em comum
       suggestions.slice(0, suggestionCount).reverse().forEach((s) => {
@@ -158,7 +210,23 @@ export default function Analyze() {
       });
     }
     return hl;
-  }, [lastMove, suggestions, status.over, suggestionCount, detailLevel, reply]);
+  }, [lastMove, suggestions, status.over, suggestionCount, detailLevel, reply, training, danger, threat]);
+
+  // Setas opcionais (Configurações → Setas nas sugestões).
+  const arrows = useMemo(() => {
+    if (status.over) return [];
+    const out = [];
+    if (training && threat) out.push({ from: threat.move.from, to: threat.move.to, color: '#ef4444', opacity: 0.85, width: 0.17 });
+    if (!settings.arrows) return out;
+    if (reply) out.push({ from: reply.move.from, to: reply.move.to, color: '#ef4444', opacity: 0.5, width: 0.12 });
+    suggestions.slice(0, suggestionCount).reverse().forEach((s) => {
+      out.push({
+        from: s.move.from, to: s.move.to, color: QUALITY[s.quality].color,
+        opacity: s.rank === 0 ? 0.9 : 0.7, width: s.rank === 0 ? 0.19 : 0.14,
+      });
+    });
+    return out;
+  }, [settings.arrows, status.over, suggestions, suggestionCount, reply, training, threat]);
 
   function handleMove(move) {
     if (status.over) return;
@@ -239,8 +307,8 @@ export default function Analyze() {
           {/* Rating */}
           <button onClick={() => setRatingOpen((v) => !v)}
             className="flex items-center gap-1 px-2.5 h-9 rounded-xl surface border brd active:scale-95 transition shrink-0 min-w-0">
-            <span className="text-[10px] text-dim font-medium hidden xs:inline">Rating</span>
-            <span className="font-display font-bold text-sm whitespace-nowrap">{rating}</span>
+            <span className="text-[10px] text-dim font-medium">Análise</span>
+            <span className="font-display font-bold text-sm whitespace-nowrap">{levelFor(rating).label}</span>
             <ChevronDown size={13} className="text-dim shrink-0" />
           </button>
 
@@ -257,6 +325,15 @@ export default function Analyze() {
             </span>
           </div>
 
+          <button onClick={() => nav(training ? '/' : '/treino')}
+            title={training ? 'Voltar à análise com sugestões' : 'Treino de ameaças'}
+            className="w-9 h-9 rounded-xl border flex items-center justify-center active:scale-95 transition shrink-0"
+            style={{
+              background: training ? '#ef4444' : 'rgb(var(--surface))',
+              borderColor: training ? '#ef4444' : 'rgb(var(--border))',
+            }}>
+            <ShieldAlert size={17} color={training ? '#fff' : undefined} />
+          </button>
           <button onClick={() => nav('/settings')}
             className="w-9 h-9 rounded-xl surface border brd flex items-center justify-center active:scale-95 transition shrink-0">
             <SettingsIcon size={17} />
@@ -265,6 +342,20 @@ export default function Analyze() {
 
         {/* Toolbar row */}
         <div className="mt-1.5 flex items-center gap-2">
+          {training ? (
+          <button onClick={() => setRevealedAt(revealed ? -1 : history.length - 1)}
+            disabled={status.over || !sideMatches}
+            className="flex-1 h-9 rounded-xl border flex items-center justify-center gap-1.5 active:scale-95 transition min-w-0 disabled:opacity-40"
+            style={{
+              background: revealed ? 'rgb(var(--surface))' : 'rgb(var(--color-primary))',
+              borderColor: revealed ? 'rgb(var(--border))' : 'rgb(var(--color-primary))',
+            }}>
+            {revealed ? <EyeOff size={16} className="shrink-0" /> : <Lightbulb size={16} color="#fff" className="shrink-0" />}
+            <span className="text-[11px] font-semibold truncate" style={{ color: revealed ? undefined : '#fff' }}>
+              {revealed ? 'Ocultar sugestão' : 'Ver sugestão'}
+            </span>
+          </button>
+          ) : (
           <button onClick={() => update({ suggestOn: !suggestOn })}
             title={suggestOn ? 'Desligar sugestões' : 'Ligar sugestões'}
             className="flex-1 h-9 rounded-xl border flex items-center justify-center gap-1.5 active:scale-95 transition min-w-0"
@@ -277,6 +368,7 @@ export default function Analyze() {
               Sugestões
             </span>
           </button>
+          )}
           <button onClick={() => update({ invert: !settings.invert })}
             disabled={playAs !== 'both'}
             title="Inverter visão"
@@ -304,18 +396,27 @@ export default function Analyze() {
         </div>
 
         {ratingOpen && (
-          <div className="mt-2 grid grid-cols-3 gap-1.5 surface border brd rounded-xl p-2 rise">
-            {RATINGS.map((r) => (
-              <button key={r}
-                onClick={() => { update({ rating: r }); setRatingOpen(false); }}
-                className="h-9 rounded-lg text-sm font-medium transition active:scale-95"
-                style={{
-                  background: r === rating ? 'rgb(var(--color-primary))' : 'rgb(var(--surface-2))',
-                  color: r === rating ? '#fff' : undefined,
-                }}>
-                {r}
-              </button>
-            ))}
+          <div className="mt-2 surface border brd rounded-xl p-2 rise">
+            <div className="text-[11px] text-dim px-1 pb-1.5">
+              Quanto o motor calcula antes de sugerir. Mais forte = sugestões mais confiáveis, porém mais lentas.
+            </div>
+            <div className="grid grid-cols-3 gap-1.5">
+              {LEVELS.map((l) => {
+                const on = levelFor(rating).rating === l.rating;
+                return (
+                  <button key={l.rating}
+                    onClick={() => { update({ rating: l.rating }); setRatingOpen(false); }}
+                    className="h-11 rounded-lg transition active:scale-95 flex flex-col items-center justify-center leading-tight"
+                    style={{
+                      background: on ? 'rgb(var(--color-primary))' : 'rgb(var(--surface-2))',
+                      color: on ? '#fff' : undefined,
+                    }}>
+                    <span className="text-sm font-semibold">{l.label}</span>
+                    <span className="text-[10px] opacity-70">profundidade {depthForProfile(depthForElo(l.rating), profile)}</span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         )}
 
@@ -333,6 +434,7 @@ export default function Analyze() {
           orientation={orientation}
           showCoords={settings.showCoords}
           highlights={highlights}
+          arrows={arrows}
           interactive={!status.over}
           onMove={handleMove}
         />
@@ -354,7 +456,13 @@ export default function Analyze() {
             </span>
           </div>
         )}
-        {!suggestOn && (
+        {training && (
+          <div className="flex items-center gap-1.5 px-3 h-6 rounded-full" style={{ background: 'rgba(239,68,68,.15)' }}>
+            <ShieldAlert size={11} color="#ef4444" />
+            <span className="text-[10px] font-semibold tracking-wide" style={{ color: '#ef4444' }}>Treino de ameaças</span>
+          </div>
+        )}
+        {!training && !suggestOn && (
           <button onClick={() => update({ suggestOn: true })}
             className="flex items-center gap-1.5 px-3 h-6 rounded-full surface-2 active:scale-95 transition">
             <Lightbulb size={11} className="text-dim" />
@@ -381,6 +489,32 @@ export default function Analyze() {
           <div className="surface rounded-2xl p-3.5 border brd text-sm text-dim text-center">
             Motor indisponível — o tabuleiro continua jogável, mas sem análise.
           </div>
+        ) : training ? (
+          !sideMatches ? (
+            <div className="surface rounded-2xl p-3.5 border brd text-sm text-dim text-center">
+              Treino ativo apenas para {playAs === 'w' ? 'Brancas' : 'Pretas'} — jogue este lance e aguarde a vez.
+            </div>
+          ) : (
+            <div className="space-y-1.5">
+              <ThreatCard threat={threat} danger={danger} pending={threatPending} inCheck={inCheckNow} />
+              {revealed && (
+                !suggestions.length ? (
+                  <div className="surface rounded-xl px-3 h-12 border brd flex items-center gap-2 text-xs text-dim">
+                    {analyzing ? <><Loader2 size={13} className="spin" /> Calculando…</> : '—'}
+                  </div>
+                ) : (
+                  <div className="grid gap-1.5" style={{ gridTemplateColumns: `repeat(${suggestionCount}, minmax(0, 1fr))` }}>
+                    {suggestions.slice(0, suggestionCount).map((s, i) => (
+                      <MoveChip key={i} sug={s}
+                        voiceOn={!!settings.voiceOn}
+                        speaking={speakingRank === i}
+                        onSpeak={() => speakSuggestion(s, i)} />
+                    ))}
+                  </div>
+                )
+              )}
+            </div>
+          )
         ) : !suggestOn ? (
           <button onClick={() => update({ suggestOn: true })}
             className="w-full h-12 rounded-2xl border brd surface flex items-center justify-center gap-2 text-sm font-semibold text-dim active:scale-95 transition">
@@ -418,6 +552,39 @@ export default function Analyze() {
 
       {reportOpen && (
         <ReportModal moves={moves} evals={evals} history={history} onClose={() => setReportOpen(false)} />
+      )}
+    </div>
+  );
+}
+
+function ThreatCard({ threat, danger, pending, inCheck }) {
+  const items = [];
+  if (inCheck) items.push({ color: '#ef4444', text: 'Você está em xeque — resolva o xeque primeiro.' });
+  if (threat) items.push({ color: '#ef4444', text: `Adversário ${threat.text}`, sub: threat.detail });
+  danger.forEach((d) => {
+    if (threat && threat.move.to === d.idx) return; // já citada na ameaça principal
+    items.push({
+      color: '#f97316',
+      text: `Seu ${PIECE_PT[d.piece]} em ${d.square} está ${d.defended ? 'atacado por uma peça de menor valor' : 'atacado e sem defesa'}`,
+    });
+  });
+  return (
+    <div className="surface rounded-xl px-3 py-2 border brd text-xs space-y-1">
+      {items.length ? items.map((it, i) => (
+        <div key={i} className="flex items-start gap-2">
+          <span className="w-2.5 h-2.5 rounded-full shrink-0 mt-0.5" style={{ background: it.color }} />
+          <span>
+            <span className="font-semibold">{it.text}</span>
+            {it.sub && <span className="text-dim"> · {it.sub}</span>}
+          </span>
+        </div>
+      )) : pending ? (
+        <div className="flex items-center gap-2 text-dim"><Loader2 size={13} className="spin" /> Procurando ameaças…</div>
+      ) : (
+        <div className="text-dim">Nenhuma ameaça imediata. Qual é o seu plano?</div>
+      )}
+      {items.length > 0 && pending && (
+        <div className="flex items-center gap-2 text-dim"><Loader2 size={12} className="spin" /> Procurando mais ameaças…</div>
       )}
     </div>
   );

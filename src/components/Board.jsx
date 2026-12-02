@@ -31,6 +31,7 @@ export default function Board({
   highlights = {},
   interactive = false,
   disabled = false,
+  arrows = [],
   onMove,
 }) {
   const [selected, setSelected] = useState(null);
@@ -177,6 +178,10 @@ export default function Board({
           })}
         </div>
 
+        {arrows.length > 0 && size > 0 && (
+          <Arrows arrows={arrows} cell={cell} orientation={orientation} />
+        )}
+
         {promo && (
           <div className="absolute inset-0 z-10 flex items-center justify-center"
             style={{ background: 'rgba(0,0,0,.55)' }}
@@ -196,5 +201,40 @@ export default function Board({
         )}
       </div>
     </div>
+  );
+}
+
+// Setas desenhadas por cima do tabuleiro (não bloqueiam o toque nas casas).
+// arrows: [{ from, to, color, opacity?, width? }] — from/to são índices 0..63.
+function Arrows({ arrows, cell, orientation }) {
+  const center = (idx) => {
+    let r = Math.floor(idx / 8), c = idx % 8;
+    if (orientation !== 'w') { r = 7 - r; c = 7 - c; }
+    return [c * cell + cell / 2, r * cell + cell / 2];
+  };
+  const total = cell * 8;
+  return (
+    <svg className="absolute inset-0 pointer-events-none" width={total} height={total}
+      viewBox={`0 0 ${total} ${total}`}>
+      {arrows.map((a, i) => {
+        const [x1, y1] = center(a.from);
+        const [x2, y2] = center(a.to);
+        const dx = x2 - x1, dy = y2 - y1;
+        const len = Math.hypot(dx, dy) || 1;
+        const ux = dx / len, uy = dy / len;
+        const w = (a.width ?? 0.17) * cell;
+        const head = w * 2.3;
+        const sx = x1 + ux * cell * 0.18, sy = y1 + uy * cell * 0.18;
+        const bx = x2 - ux * head, by = y2 - uy * head;
+        const px = -uy, py = ux;
+        return (
+          <g key={i} opacity={a.opacity ?? 0.8}>
+            <line x1={sx} y1={sy} x2={bx} y2={by} stroke={a.color} strokeWidth={w} strokeLinecap="round" />
+            <polygon fill={a.color}
+              points={`${x2},${y2} ${bx + px * head * 0.75},${by + py * head * 0.75} ${bx - px * head * 0.75},${by - py * head * 0.75}`} />
+          </g>
+        );
+      })}
+    </svg>
   );
 }

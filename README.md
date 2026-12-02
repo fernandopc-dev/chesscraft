@@ -26,7 +26,7 @@ npm run build    # gera dist/index.html (arquivo único, ~1,8 MB)
 
 ## Jogar contra o computador
 
-Botão com as espadas na tela de análise. O Stockfish sempre calcula na força máxima e `src/chess/bot.js` escolhe o lance como uma pessoa do rating escolhido (800–2400): sorteia entre os candidatos com peso que cai conforme o lance piora, ratings baixos às vezes jogam um lance qualquer, fica mais preciso e prefere xeques/capturas quando está perdendo, e demora tempos diferentes para responder.
+Botão com as espadas na tela de análise (`#/play`). O Stockfish sempre calcula na força máxima e `src/chess/bot.js` escolhe o lance como uma pessoa do rating escolhido (800–2400): sorteia entre os candidatos com peso que cai conforme o lance piora, ratings baixos às vezes jogam um lance qualquer, fica mais preciso e prefere xeques/capturas quando está perdendo, e demora tempos diferentes para responder.
 
 ## Publicação
 
@@ -36,3 +36,7 @@ https://fernandopc-dev.github.io/chesscraft/ (workflow em `.github/workflows/pag
 ## Licença
 
 O Stockfish (`src/vendor/stockfish.js`) é distribuído sob a GNU GPL v3.
+
+## Treino de ameaças
+
+Botão com o escudo na tela de análise (`#/treino`). Em vez de sugerir o seu lance, mostra em vermelho o que o adversário ameaça (o motor analisa a posição como se você passasse a vez) e em laranja as suas peças atacadas sem defesa. A sugestão só aparece quando você toca em "Ver sugestão", e vale só para aquela jogada. A tela de análise normal não muda.

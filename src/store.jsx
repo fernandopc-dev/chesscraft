@@ -14,6 +14,7 @@ const DEFAULTS = {
   detailLevel: 'full',    // 'piece' = só destaca a peça de origem | 'full' = origem + destino
   showReply: false,       // prever a resposta mais provável do adversário ao melhor lance
   voiceOn: false,         // botão para ouvir o melhor lance em voz alta
+  arrows: false,          // sugestões também como setas no tabuleiro
   botRating: 1200,        // força do adversário no modo "Jogar contra o computador"
   botUserColor: 'w',      // cor com que você joga contra o computador
 };

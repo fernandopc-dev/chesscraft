@@ -9,9 +9,10 @@ export default function App() {
     <SettingsProvider>
       <HashRouter>
         <Routes>
-          <Route path="/" element={<Analyze />} />
+          <Route path="/" element={<Analyze key="analise" />} />
           <Route path="/settings" element={<Settings />} />
           <Route path="/play" element={<Play />} />
+          <Route path="/treino" element={<Analyze key="treino" mode="threats" />} />
         </Routes>
       </HashRouter>
     </SettingsProvider>

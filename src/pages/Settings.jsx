@@ -160,6 +160,10 @@ export default function Settings() {
             </div>
           </Row>
 
+          <Row title="Setas nas sugestões" desc="Desenha uma seta da peça até a casa de destino de cada sugestão, na cor da qualidade do lance">
+            <Toggle value={!!settings.arrows} onChange={(v) => update({ arrows: v })} />
+          </Row>
+
           <Row title="Prever resposta do adversário" desc="Mostra em vermelho translúcido a resposta mais provável ao seu melhor lance">
             <Toggle value={settings.showReply} onChange={(v) => update({ showReply: v })} />
           </Row>
